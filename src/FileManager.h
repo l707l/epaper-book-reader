@@ -1,14 +1,15 @@
-#ifndef FILE_MANAGER_H
-#define FILE_MANAGER_H
-
+#pragma once
 #include <vector>
 #include <FS.h>
 #include <SPIFFS.h>
 
+enum class BookFileType { Unknown, Txt, Epub };
+
 struct BookEntry {
     char name[MAX_FILENAME_LEN + 1];
-    char path[128 + MAX_FILENAME_LEN];
+    char path[192 + MAX_FILENAME_LEN];
     uint32_t size;
+    BookFileType type;
 };
 
 class FileManager {
@@ -17,13 +18,14 @@ public:
 
     bool begin();
     int listBooks(BookEntry entries[], int maxEntries);
-    bool fileExists(const char* path);
+    int countBooks();
 
-    // Format bytes to human readable string (stored in static buffer)
+    static bool isBookFile(const char* name);
+    static BookFileType fileType(const char* name);
     static const char* formatSize(uint32_t bytes);
 
 private:
-    bool m_initialized;
+    bool m_init;
     static char m_sizeBuf[16];
 };
 

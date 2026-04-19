@@ -19,39 +19,58 @@
 #define EPD_HEIGHT  300
 
 // --- User Input Buttons ---
-// These are typical GPIO suggestions — adjust to your wiring
-#define BTN_UP_PIN     0    // Boot button — prev page / move up
-#define BTN_DOWN_PIN   47   // next page / move down
-#define BTN_SELECT_PIN 48   // enter / confirm
-#define BTN_BACK_PIN   45   // back / return
+#define BTN_UP_PIN     0     // Boot button — prev page
+#define BTN_DOWN_PIN   47    // next page
+#define BTN_SELECT_PIN 48    // enter / menu
+#define BTN_BACK_PIN   45    // back / return
 
-// Active LOW (internal pull-up)
 #define BTN_UP_STATE     0
 #define BTN_DOWN_STATE   0
 #define BTN_SELECT_STATE 0
 #define BTN_BACK_STATE   0
 
-// --- Debounce ---
 #define BUTTON_DEBOUNCE_MS 200
 
-// --- Reading ---
-#define MAX_FILENAME_LEN 64
-#define BOOK_EXT ".txt"
-#define SPIFFS_BOOK_PATH "/books"
+// --- Storage ---
+// Set STORAGE_SD to true to use SD card, false for SPIFFS only
+#define STORAGE_SD false
+#if STORAGE_SD
+#define SD_CS_PIN    21
+#define SD_MOSI_PIN  38
+#define SD_MISO_PIN  40
+#define SD_SCK_PIN   39
+#define BOOKS_DIR    "/sd/books"
+#define COVERS_DIR   "/sd/covers"
+#else
+#define BOOKS_DIR    "/books"
+#define COVERS_DIR   "/covers"
+#endif
 
-// Font line metrics (FreeMonoBold9pt7b approx)
-#define CHAR_W 6
-#define CHAR_H 14
-#define PAGE_LINES 18          // lines per screen page
-#define PAGE_MARGIN_X 10
+// --- Fonts (built into GxEPD2) ---
+#define FONT_SMALL  &FreeMonoBold9pt7b
+#define FONT_MEDIUM &FreeMonoBold12pt7b
+#define FONT_LARGE  &FreeMonoBold18pt7b
+
+// --- File formats ---
+#define MAX_FILES 100
+#define MAX_FILENAME_LEN 64
+#define FILENAME_DISPLAY_LEN 36
+#define MAX_PROGRESS_RECORDS 50
+
+// --- Text rendering ---
+// Default: medium font, portrait
+#define DEFAULT_CHARS_PER_LINE 58
+#define DEFAULT_LINES_PER_PAGE 18
+#define PAGE_MARGIN_X 8
 #define PAGE_MARGIN_Y 10
-#define LINE_SPACING 2
+#define HEADER_H 28
+#define FOOTER_H 16
 
 // --- Sleep ---
-#define SLEEP_TIMEOUT_S 120   // auto-sleep after 2 minutes idle
+#define SLEEP_TIMEOUT_S 120
+#define LONG_PRESS_MS 1500
 
-// --- File Browser ---
-#define MAX_FILES 100
-#define FILENAME_DISPLAY_LEN 36
+// --- Debug ---
+#define ENABLE_SERIAL_DEBUG true
 
 #endif // CONFIG_H

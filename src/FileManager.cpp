@@ -4,68 +4,105 @@
 
 char FileManager::m_sizeBuf[16];
 
-FileManager::FileManager() : m_initialized(false) {}
+FileManager::FileManager() : m_init(false) {}
 
 bool FileManager::begin() {
-    if (m_initialized) return true;
-    m_initialized = SPIFFS.begin(true);
-    if (!m_initialized) return false;
+    if (m_init) return true;
+    m_init = SPIFFS.begin(true);
 
-    // Ensure books directory exists
-    if (!SPIFFS.exists(SPIFFS_BOOK_PATH)) {
-        SPIFFS.mkdir(SPIFFS_BOOK_PATH);
+    // Create books directory
+    if (!SPIFFS.exists(BOOKS_DIR)) {
+        SPIFFS.mkdir(BOOKS_DIR);
     }
-    return true;
+
+#if STORAGE_SD
+    // SD card init would go here
+    // SD.begin(SD_CS_PIN);
+#endif
+
+    return m_init;
+}
+
+BookFileType FileManager::fileType(const char* name) {
+    size_t len = strlen(name);
+    if (len < 4) return BookFileType::Unknown;
+    const char* ext = name + len - 4;
+    if (strcasecmp(ext, ".txt") == 0) return BookFileType::Txt;
+    if (strcasecmp(ext, ".epub") == 0) return BookFileType::Epub;
+    if (strcasecmp(ext, ".TXT") == 0) return BookFileType::Txt;
+    if (strcasecmp(ext, ".EPUB") == 0) return BookFileType::Epub;
+    return BookFileType::Unknown;
+}
+
+bool FileManager::isBookFile(const char* name) {
+    return fileType(name) != BookFileType::Unknown;
 }
 
 int FileManager::listBooks(BookEntry entries[], int maxEntries) {
-    if (!m_initialized) return 0;
+    if (!m_init) return 0;
 
-    File root = SPIFFS.open("/");
-    if (!root) return 0;
+    // Try /books directory first
+    File root = SPIFFS.open(BOOKS_DIR);
+    if (!root) {
+        root = SPIFFS.open("/");
+        if (!root) return 0;
+    }
 
     int count = 0;
-    File file = root.openNextFile();
-    while (file && count < maxEntries) {
-        if (!file.isDirectory()) {
-            const char* name = file.name();
-            // Check extension
-            size_t len = strlen(name);
-            bool isTxt = false;
-            if (len > 4) {
-                const char* ext = name + len - 4;
-                if (strcasecmp(ext, ".txt") == 0 ||
-                    strcasecmp(ext, ".TXT") == 0) {
-                    isTxt = true;
-                }
-            }
-            // Also check subdir /books
-            if (strncmp(name, "/books/", 7) == 0 || strncmp(name, "books/", 6) == 0) {
-                isTxt = true;
-                name = strrchr(name, '/');
-                if (!name) name = file.name();
-                else name++; // skip '/'
-            }
 
-            if (isTxt) {
-                strncpy(entries[count].name, name, MAX_FILENAME_LEN);
-                entries[count].name[MAX_FILENAME_LEN] = 0;
+    auto processFile = [&](File& f, const char* relPath) {
+        if (count >= maxEntries) return;
+        if (f.isDirectory()) return;
 
-                // Full path
-                snprintf(entries[count].path, sizeof(entries[count].path),
-                         "/%s", file.name());
-                entries[count].size = file.size();
-                count++;
-            }
+        const char* name = f.name();
+        BookFileType t = fileType(name);
+        if (t == BookFileType::Unknown) return;
+
+        const char* basename = strrchr(name, '/');
+        if (basename) basename++;
+        else basename = name;
+
+        strncpy(entries[count].name, basename, MAX_FILENAME_LEN);
+        entries[count].name[MAX_FILENAME_LEN] = 0;
+        snprintf(entries[count].path, sizeof(entries[count].path), "%s/%s",
+                 BOOKS_DIR, basename);
+        entries[count].size = f.size();
+        entries[count].type = t;
+        count++;
+    };
+
+    // Iterate /books first
+    File dir = SPIFFS.open(BOOKS_DIR);
+    if (dir) {
+        File f = dir.openNextFile();
+        while (f && count < maxEntries) {
+            processFile(f, BOOKS_DIR);
+            f = dir.openNextFile();
         }
-        file = root.openNextFile();
+        dir.close();
+    }
+
+    // Also scan root
+    File rootDir = SPIFFS.open("/");
+    if (rootDir) {
+        File f = rootDir.openNextFile();
+        while (f && count < maxEntries) {
+            const char* name = f.name();
+            if (strncmp(name, "/books/", 7) != 0 && strcmp(name, "/books") != 0) {
+                processFile(f, "/");
+            }
+            f = rootDir.openNextFile();
+        }
+        rootDir.close();
     }
     root.close();
 
-    // Sort alphabetically (simple bubble sort)
+    // Sort alphabetically, EPUBs first then TXTs
     for (int i = 0; i < count - 1; i++) {
         for (int j = i + 1; j < count; j++) {
-            if (strcasecmp(entries[i].name, entries[j].name) > 0) {
+            if (entries[j].type > entries[i].type ||
+                (entries[j].type == entries[i].type &&
+                 strcasecmp(entries[j].name, entries[i].name) < 0)) {
                 BookEntry tmp = entries[i];
                 entries[i] = entries[j];
                 entries[j] = tmp;
@@ -74,10 +111,6 @@ int FileManager::listBooks(BookEntry entries[], int maxEntries) {
     }
 
     return count;
-}
-
-bool FileManager::fileExists(const char* path) {
-    return SPIFFS.exists(path);
 }
 
 const char* FileManager::formatSize(uint32_t bytes) {

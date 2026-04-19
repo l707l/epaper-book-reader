@@ -1,53 +1,66 @@
-#ifndef BOOK_READER_H
-#define BOOK_READER_H
-
+#pragma once
 #include <FS.h>
 #include <SPIFFS.h>
+#include <cstdint>
+#include "lib/EpubParser.h"
+#include "lib/BookProgress.h"
+
+enum class BookType { None, Txt, Epub };
 
 class BookReader {
 public:
     BookReader();
+    ~BookReader();
 
-    bool openFile(const char* path);
-    void closeFile();
-    bool isOpen() const { return m_file && m_file.available(); }
+    bool open(const char* path);
+    void close();
+    bool isOpen() const { return m_type != BookType::None; }
+    BookType type() const { return m_type; }
 
-    // Page navigation (0-indexed)
-    int pageCount() const { return m_totalPages; }
-    int currentPage() const { return m_currentPage; }
-    float progress() const; // 0-100%
-
-    // Get lines for a given page (returns number of lines filled)
+    // Plain text lines
     int getPageLines(int page, const char* outLines[], int maxLines);
-
     bool goToPage(int page);
     bool nextPage();
     bool prevPage();
 
-    const char* currentFilename() const { return m_filename; }
-    uint32_t fileSize() const { return m_fileSize; }
+    int currentPage() const { return m_currentPage; }
+    int totalPages() const { return m_totalPages; }
+    float progress() const; // 0-100
 
-    // Jump to percentage (0-100)
+    const char* title() const;
+    const char* author() const;
+    int chapterCount() const;
+    const char* chapterTitle(int idx) const;
+    int currentChapter() const { return m_currentChapter; }
+    bool goToChapter(int chIdx);
     bool goToProgress(float pct);
 
+    void saveProgress();
+    void loadProgress();
+
+    // For EPUB
+    EpubParser* epub() { return &m_epub; }
+
 private:
-    File m_file;
-    char m_filename[MAX_FILENAME_LEN + 1];
-    uint32_t m_fileSize;
-    int m_totalPages;
+    // Line buffers
+    static constexpr int MAX_LINES = 40;
+    static constexpr int MAX_LINES_BUF = 20;
+    char m_epubLineBuf[MAX_LINES][256];
+    const char* m_linesBuf[MAX_LINES_BUF];
+
+    // Page navigation
     int m_currentPage;
-    uint32_t m_bytePos; // approximate byte offset of current page start
+    int m_totalPages;
+    int m_currentChapter;
+    uint32_t m_bytePos;
 
-    // Line buffer for current page
-    static constexpr int MAX_LINES_BUFFER = 20;
-    const char* m_linesBuf[MAX_LINES_BUFFER];
+    // Book type & source
+    BookType m_type;
+    File m_txtFile;
+    EpubParser m_epub;
 
-    // Compute total pages based on file size
     void computePages();
-    // Load a specific page into buffer, returns line count
-    int loadPage(int page);
-    // Get displayable line count per page
-    int linesPerPage() const;
+    int loadTxtPage(int page);
+    int loadEpubPage(int page);
+    int linesPerPage_() const;
 };
-
-#endif // BOOK_READER_H
