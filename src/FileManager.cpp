@@ -123,3 +123,8 @@ const char* FileManager::formatSize(uint32_t bytes) {
     }
     return m_sizeBuf;
 }
+
+int FileManager::countBooks() {
+    BookEntry tmp[MAX_FILES];
+    return listBooks(tmp, MAX_FILES);
+}

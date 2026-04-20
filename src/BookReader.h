@@ -42,22 +42,25 @@ public:
     EpubParser* epub() { return &m_epub; }
 
 private:
-    // Line buffers
-    static constexpr int MAX_LINES = 40;
-    static constexpr int MAX_LINES_BUF = 20;
-    char m_epubLineBuf[MAX_LINES][256];
-    const char* m_linesBuf[MAX_LINES_BUF];
+    // Line buffers (MAX_LINES chars per line, max chars per line is 58 on 400px display)
+    static constexpr int MAX_LINES = 22;
+    static constexpr int MAX_CHARS_PER_LINE = 64;
+    char m_lineBuf[MAX_LINES][MAX_CHARS_PER_LINE];
+    const char* m_linesBuf[MAX_LINES];
 
     // Page navigation
     int m_currentPage;
     int m_totalPages;
     int m_currentChapter;
-    uint32_t m_bytePos;
+    uint32_t m_bytePos;  // byte position in TXT file for resume
 
     // Book type & source
     BookType m_type;
     File m_txtFile;
     EpubParser m_epub;
+
+    // Working buffer for EPUB plain text (16KB)
+    char m_textBuf[16384];
 
     void computePages();
     int loadTxtPage(int page);

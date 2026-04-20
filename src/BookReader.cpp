@@ -9,6 +9,7 @@ BookReader::BookReader()
     , m_currentPage(0), m_totalPages(0), m_currentChapter(0), m_bytePos(0)
 {
     for (int i = 0; i < MAX_LINES; i++) m_linesBuf[i] = nullptr;
+    m_textBuf[0] = 0;
 }
 
 BookReader::~BookReader() { close(); }
@@ -54,6 +55,7 @@ void BookReader::close() {
     m_currentPage = 0;
     m_totalPages = 0;
     m_currentChapter = 0;
+    m_bytePos = 0;
 }
 
 int BookReader::linesPerPage_() const {
@@ -134,16 +136,16 @@ const char* BookReader::chapterTitle(int idx) const {
 // ─── TXT ─────────────────────────────────────────────────────────────────────
 
 int BookReader::loadTxtPage(int page) {
-    static constexpr int CHARS_PER_LINE = DEFAULT_CHARS_PER_LINE;
+    constexpr int CHARS_PER_LINE = DEFAULT_CHARS_PER_LINE;
 
     if (page == 0) {
         m_txtFile.seek(0, SeekSet);
+        m_bytePos = 0;
     } else {
-        // Estimate position
         uint32_t fsize = m_txtFile.size();
         uint32_t targetPos = (uint32_t)((uint64_t)page * fsize / m_totalPages);
         m_txtFile.seek(targetPos, SeekSet);
-        // Discard partial line
+        // Skip partial line
         if (targetPos > 0) {
             int c;
             while ((c = m_txtFile.read()) != -1 && c != '\n' && c != '\r') {}
@@ -153,11 +155,10 @@ int BookReader::loadTxtPage(int page) {
     m_bytePos = m_txtFile.position();
     m_currentPage = page;
 
-    static char lineBufs[20][CHARS_PER_LINE + 4];
     int lineIdx = 0;
     const int lpp = linesPerPage_();
 
-    while (lineIdx < 20) {
+    while (lineIdx < MAX_LINES) {
         int len = 0;
         int ch;
         bool hadContent = false;
@@ -168,22 +169,23 @@ int BookReader::loadTxtPage(int page) {
                 break;
             }
             if (ch >= 32 || ch == '\t') {
-                lineBufs[lineIdx][len++] = (char)ch;
+                m_lineBuf[lineIdx][len++] = (char)ch;
                 hadContent = true;
             }
         }
 
         if (!hadContent && m_txtFile.available() == 0) break;
 
-        // Trim trailing spaces
-        while (len > 0 && lineBufs[lineIdx][len - 1] == ' ') len--;
-        lineBufs[lineIdx][len] = 0;
-
-        m_linesBuf[lineIdx++] = lineBufs[lineIdx - 1];
+        while (len > 0 && m_lineBuf[lineIdx][len - 1] == ' ') len--;
+        m_lineBuf[lineIdx][len] = 0;
+        m_linesBuf[lineIdx] = m_lineBuf[lineIdx];
+        lineIdx++;
 
         if (!m_txtFile.available() && len == 0) break;
     }
 
+    // Null remaining slots
+    for (int i = lineIdx; i < MAX_LINES; i++) m_linesBuf[i] = nullptr;
     return lineIdx;
 }
 
@@ -198,58 +200,35 @@ int BookReader::loadEpubPage(int page) {
 
     size_t htmlLen = m_epub.readChapter(page, m_textBuf, sizeof(m_textBuf) - 1);
     if (htmlLen == 0) return 0;
+    m_textBuf[htmlLen] = 0;
 
-    // textBuf now contains word-wrapped plain text
-    // Split into lines
-    int outIdx = 0;
+    // m_textBuf now has word-wrapped plain text (from EpubParser)
+    // Just split into lines for display
     int lineIdx = 0;
-    int lastSpace = -1;
     int lineStart = 0;
     const int CPL = DEFAULT_CHARS_PER_LINE;
+    size_t i = 0;
 
-    for (int i = 0; i < (int)htmlLen && lineIdx < MAX_LINES - 1; i++) {
-        char c = m_textBuf[i];
-        if (c == '\n') {
-            // Copy line
+    while (i < htmlLen && lineIdx < MAX_LINES - 1) {
+        if (m_textBuf[i] == '\n') {
             int len = i - lineStart;
             if (len > CPL - 1) len = CPL - 1;
-            memcpy(m_epubLineBuf[lineIdx], m_textBuf + lineStart, len);
-            m_epubLineBuf[lineIdx][len] = 0;
-            m_linesBuf[lineIdx] = m_epubLineBuf[lineIdx];
+            memcpy(m_lineBuf[lineIdx], m_textBuf + lineStart, len);
+            m_lineBuf[lineIdx][len] = 0;
+            m_linesBuf[lineIdx] = m_lineBuf[lineIdx];
             lineIdx++;
             lineStart = i + 1;
-            lastSpace = -1;
-            continue;
         }
-        if (c == ' ') lastSpace = i;
-        if (i - lineStart >= CPL && lastSpace > lineStart) {
-            // Break at space
-            int len = lastSpace - lineStart;
-            memcpy(m_epubLineBuf[lineIdx], m_textBuf + lineStart, len);
-            m_epubLineBuf[lineIdx][len] = 0;
-            m_linesBuf[lineIdx] = m_epubLineBuf[lineIdx];
-            lineIdx++;
-            lineStart = lastSpace + 1;
-            lastSpace = -1;
-        } else if (i - lineStart >= CPL) {
-            // Force break
-            int len = i - lineStart;
-            if (len > CPL - 1) len = CPL - 1;
-            memcpy(m_epubLineBuf[lineIdx], m_textBuf + lineStart, len);
-            m_epubLineBuf[lineIdx][len] = 0;
-            m_linesBuf[lineIdx] = m_epubLineBuf[lineIdx];
-            lineIdx++;
-            lineStart = i;
-        }
+        i++;
     }
 
     // Flush remaining
     if (lineStart < (int)htmlLen && lineIdx < MAX_LINES - 1) {
         int len = htmlLen - lineStart;
         if (len > CPL - 1) len = CPL - 1;
-        memcpy(m_epubLineBuf[lineIdx], m_textBuf + lineStart, len);
-        m_epubLineBuf[lineIdx][len] = 0;
-        m_linesBuf[lineIdx] = m_epubLineBuf[lineIdx];
+        memcpy(m_lineBuf[lineIdx], m_textBuf + lineStart, len);
+        m_lineBuf[lineIdx][len] = 0;
+        m_linesBuf[lineIdx] = m_lineBuf[lineIdx];
         lineIdx++;
     }
 
@@ -277,7 +256,8 @@ void BookReader::saveProgress() {
     if (!isOpen()) return;
 
     BookProgress prog;
-    strncpy(prog.bookPath, "", sizeof(prog.bookPath) - 1);
+    prog.bookPath[0] = 0;
+    prog.bookTitle[0] = 0;
     prog.chapterIndex = m_currentChapter;
     prog.chapterPos = progress();
     prog.totalChapters = m_totalPages;

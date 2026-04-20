@@ -28,5 +28,3 @@ private:
     bool m_init;
     static char m_sizeBuf[16];
 };
-
-#endif // FILE_MANAGER_H

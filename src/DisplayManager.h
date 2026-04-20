@@ -35,9 +35,6 @@ public:
     void drawSleepScreen();
     void drawCover(const char* coverPath, const char* title, const char* author);
     void drawToc(const char* chapters[], int chapterCount, int selected);
-    void drawSettingsMenu(int fontSize, int lineSpacing, int rotation);
-    void drawReadingConfig(const char* filename, int chapter, int totalCh,
-                           const char* chapterTitle);
     void drawSettingsScreen(int selectedIdx, const ReaderSettings& s);
 
     // Progress bar

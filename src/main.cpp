@@ -164,7 +164,8 @@ State handleFileBrowser(Button btn) {
 // ─── Reading ──────────────────────────────────────────────────────────────────
 State handleReading(Button btn) {
     if (btn == Button::None) {
-        if (buttons.isHeld(Button::Back)) {
+        // Long-press detection: read GPIO directly (bypasses debounce, fine for hold check)
+        if (digitalRead(BTN_BACK_PIN) == BTN_BACK_STATE) {
             if (g_holdStartMs == 0) g_holdStartMs = millis();
             if (millis() - g_holdStartMs > LONG_PRESS_MS) {
                 return enterSleep();
@@ -194,6 +195,7 @@ State handleReading(Button btn) {
                 if (book.currentPage() % 5 == 0) {
                     BookProgress prog;
                     strncpy(prog.bookPath, g_files[g_selectedFile].path, sizeof(prog.bookPath) - 1);
+                    strncpy(prog.bookTitle, book.title(), sizeof(prog.bookTitle) - 1);
                     prog.chapterIndex = book.currentPage();
                     prog.chapterPos = book.progress();
                     prog.totalChapters = book.totalPages();
